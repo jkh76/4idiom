@@ -153,6 +153,29 @@ button{font-family:inherit;cursor:pointer}
 .presentHelp{font-size:60px;font-weight:900;color:#ffe39a;text-align:center;width:100%}
 .presentKeys{font-size:30px;color:#8f9bd0;font-weight:700;margin-top:26px;text-align:center;width:100%}
 body.present.solo #scoreboard{visibility:hidden}
+/* 팀전: 맨 아래 고정 팀 줄 (점수판 겸 정답 버튼) */
+#teamBar{position:absolute;left:50px;right:50px;bottom:48px;height:116px;display:none;gap:20px;justify-content:center;z-index:5}
+#game.teams #teamBar{display:flex}
+.tbBtn{flex:1;max-width:440px;min-width:0;display:flex;align-items:center;gap:10px;padding:0 18px;border-radius:28px;border:none;color:#fff;font-family:inherit;text-align:left;position:relative;box-shadow:0 8px 0 rgba(0,0,0,.35);cursor:default;transition:transform .12s,box-shadow .12s}
+.tbBtn .emo{font-size:46px;line-height:1}
+.tbBtn .tx{flex:1;min-width:0;display:flex;flex-direction:column}
+.tbBtn .nm{font-size:29px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-1px}
+.tbBtn .key{font-size:20px;font-weight:800;opacity:.85;margin-top:2px}
+.tbBtn .sc{font-size:58px;font-weight:900;min-width:40px;text-align:right;text-shadow:0 3px 0 rgba(0,0,0,.25)}
+.tbBtn .streak{position:absolute;top:-22px;right:10px;font-size:20px;font-weight:800;background:#ef476f;padding:3px 12px;border-radius:20px;display:none}
+.tbBtn.lead{box-shadow:0 8px 0 rgba(0,0,0,.35),0 0 0 5px #ffd166}
+#teamBar.live .tbBtn{cursor:pointer}
+#teamBar.live .tbBtn:hover{transform:translateY(-4px)}
+#teamBar.live .tbBtn:active{transform:translateY(4px);box-shadow:0 4px 0 rgba(0,0,0,.35)}
+#game.teams #bottom{top:632px;bottom:190px}
+#game.teams .typeArea{gap:10px;padding-top:4px}
+#game.teams #answer{height:108px}
+#game.teams .speakArea{padding-top:28px}
+#game.teams .speakBtn{font-size:38px;padding:20px 40px}
+#game.teams .speakHelp{margin-top:18px;font-size:28px}
+#game.teams .revealBox{padding:20px 40px}
+#game.teams .revealBox .mean{font-size:44px}
+#game.teams #legend{bottom:8px}
 #pctl{position:absolute;right:12px;top:640px;display:none;flex-direction:column;gap:14px;z-index:30;opacity:.28;transition:opacity .2s}
 #pctl:hover{opacity:.95}
 body.present #pctl{display:flex}
@@ -210,6 +233,7 @@ body.present #pctl{display:flex}
     <div id="status"></div>
     <button id="nextBtn">다음 문제 →</button>
     <div id="bottom"></div>
+    <div id="teamBar"></div>
     <div id="legend"></div>
   </section>
 
@@ -598,6 +622,7 @@ function startGame(){
    teams:nT>=2?TEAMS.slice(0,nT).map((t,i)=>({...t,name:teamName(i),score:0,words:[]})):null,
    solo:{correct:0},used:new Set(),streakTeam:-1,streak:0,q:null,slots:[]};
  show('game');
+ $('game').classList.toggle('teams',!!G.teams);$('teamBar').classList.remove('live');
  $('lvTag').textContent=LVNAME[o.lv];
  $('toast').classList.remove('on');
  if(G.present){
@@ -614,7 +639,9 @@ function renderScore(){
  if(G.present&&!G.teams){sb.innerHTML='';return;}
  if(G.teams){
   const max=Math.max(...G.teams.map(t=>t.score));
-  sb.innerHTML=G.teams.map((t,i)=>`<div class="pill ${max>0&&t.score===max?'lead':''}" id="pill${i}" style="border-color:${t.color}"><span>${t.emo}</span><span class="nm">${esc(t.name)}</span><span class="sc">${t.score}</span><span class="streak" id="stk${i}"></span></div>`).join('');
+  sb.innerHTML='';
+  const key=(G.mode==='speak'||G.present)?i=>`숫자 ${i+1}`:()=>'';
+  $('teamBar').innerHTML=G.teams.map((t,i)=>`<button class="tbBtn ${max>0&&t.score===max?'lead':''}" id="pill${i}" data-team="${i}" tabindex="-1" style="background:${t.color}"><span class="emo">${t.emo}</span><span class="tx"><span class="nm">${esc(t.name)}</span><span class="key">${key(i)}</span></span><span class="sc">${t.score}</span><span class="streak" id="stk${i}"></span></button>`).join('');
  }else{
   sb.innerHTML=`<div class="pill" id="pill0" style="border-color:#ffd166"><span>⭐</span><span class="nm">맞힌 문제</span><span class="sc">${G.solo.correct}</span><span class="streak" id="stk0"></span></div>`;
  }
@@ -717,10 +744,9 @@ function buildBottom(){
   $('skipBtn').onclick=()=>{if(state==='answering')noAnswer();};
  }else{
   let h='<div class="speakArea">';
-  if(G.teams){h+=G.teams.map((t,i)=>`<button class="speakBtn" data-team="${i}" style="background:${t.color}" disabled>${t.emo} ${esc(t.name)} 정답<small>숫자 ${i+1}</small></button>`).join('');}
-  else h+=`<button class="speakBtn" data-team="0" style="background:linear-gradient(#5be3a1,#06b37a)" disabled>⭕ 정답!<small>Space</small></button>`;
+  if(!G.teams)h+=`<button class="speakBtn" data-team="0" style="background:linear-gradient(#5be3a1,#06b37a)" disabled>⭕ 정답!<small>Space</small></button>`;
   h+=`<button class="speakBtn" id="noBtn" style="background:linear-gradient(#ff8a9e,#ef476f)" disabled>❌ 아무도 못 맞힘<small>X</small></button>`;
-  h+=G.present?`<div class="speakHelp">맞힌 팀 버튼(숫자 1~${G.teams.length})을 누르면 점수가 올라가요 · ▶ 다음: 점수 없이 정답 확인</div></div>`:`<div class="speakHelp">손을 들고 말로 대답하면, 선생님이 버튼을 눌러 주세요</div></div>`;
+  h+=G.teams?`<div class="speakHelp">맞힌 팀을 아래 팀 칸에서 눌러 주세요 (숫자 1~${G.teams.length})${G.present?' · ▶ 다음: 점수 없이 정답 확인':''}</div></div>`:`<div class="speakHelp">손을 들고 말로 대답하면, 선생님이 버튼을 눌러 주세요</div></div>`;
   b.innerHTML=h;
   b.querySelectorAll('[data-team]').forEach(btn=>btn.onclick=()=>{if(state==='answering')handleCorrect(null,+btn.dataset.team);});
   $('noBtn').onclick=()=>{if(state==='answering')noAnswer();};
@@ -732,8 +758,11 @@ function enableAnswer(on){
   if(on){inp.value='';inp.focus();}else inp.blur();
  }else{
   document.querySelectorAll('.speakBtn').forEach(b=>b.disabled=!on);
+  if(G.teams)$('teamBar').classList.toggle('live',on);
  }
 }
+$('teamBar').addEventListener('mousedown',e=>e.preventDefault());
+$('teamBar').addEventListener('click',e=>{const b=e.target.closest('.tbBtn');if(!b||!G||!G.teams||!$('teamBar').classList.contains('live')||state!=='answering')return;SFX.init();handleCorrect(null,+b.dataset.team);});
 
 /* ---------- 타자 모드 제출 ---------- */
 function submitAnswer(){
@@ -818,7 +847,7 @@ function pickTeam(t){if(state!=='picking')return;$('pickOv').classList.remove('o
 function readyReveal(){
  if(state==='end')return;
  state='await';
- $('bottom').innerHTML=`<div style="display:flex;flex-direction:column;align-items:center;gap:22px;padding-top:50px"><button class="bigbtn" id="revealBtn" style="height:150px;font-size:60px;padding:0 80px;background:linear-gradient(#ffd166,#f4a300);color:#1a2244;box-shadow:0 10px 0 #b07d10">👀 정답 보기</button><div style="font-size:28px;color:#8f9bd0;font-weight:700">${G.present?'▶ 다음 버튼':'Enter 또는 Space'}</div></div>`;
+ $('bottom').innerHTML=`<div style="display:flex;flex-direction:column;align-items:center;gap:22px;padding-top:${G.teams?20:50}px"><button class="bigbtn" id="revealBtn" style="height:${G.teams?130:150}px;font-size:60px;padding:0 80px;background:linear-gradient(#ffd166,#f4a300);color:#1a2244;box-shadow:0 10px 0 #b07d10">👀 정답 보기</button><div style="font-size:28px;color:#8f9bd0;font-weight:700">${G.present?'▶ 다음 버튼':'Enter 또는 Space'}</div></div>`;
  $('revealBtn').onclick=reveal;
  const last=G.idx+1>=G.total;
  $('nextBtn').textContent=last?'결과 보기 🏆':'다음 문제 →';
