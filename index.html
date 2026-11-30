@@ -65,13 +65,14 @@ button{font-family:inherit;cursor:pointer}
 
 /* ---------- 게임 화면 ---------- */
 #topbar{position:absolute;top:26px;left:40px;right:40px;height:96px;display:flex;align-items:center}
-#scoreboard{flex:1;display:flex;gap:14px}
-.pill{display:flex;align-items:center;gap:10px;padding:10px 22px;border-radius:50px;background:rgba(255,255,255,.1);border:3px solid rgba(255,255,255,.18);font-size:30px;font-weight:800;position:relative}
-.pill .sc{font-size:40px;font-weight:900;min-width:48px;text-align:right}
+#scoreboard{position:absolute;left:-16px;top:150px;width:400px;display:flex;flex-direction:column;gap:18px}
+.pill{display:flex;align-items:center;gap:10px;padding:12px 22px;width:100%;border-radius:50px;background:rgba(255,255,255,.1);border:3px solid rgba(255,255,255,.18);font-size:30px;font-weight:800;position:relative}
+.pill .nm{flex:1;min-width:0;font-size:28px;letter-spacing:-.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill .sc{font-size:44px;font-weight:900;min-width:56px;text-align:right}
 .pill .streak{position:absolute;top:-20px;right:-6px;font-size:20px;background:#ef476f;padding:3px 10px;border-radius:20px;display:none}
 .pill.lead{box-shadow:0 0 0 3px #ffd166}
-#progress{font-size:40px;font-weight:900;padding:12px 34px;border-radius:50px;background:rgba(0,0,0,.25)}
-#info{flex:1;display:flex;gap:14px;justify-content:flex-end;align-items:center}
+#progress{position:absolute;left:50%;transform:translateX(-50%);font-size:40px;font-weight:900;padding:12px 34px;border-radius:50px;background:rgba(0,0,0,.25)}
+#info{margin-left:auto;display:flex;gap:14px;justify-content:flex-end;align-items:center}
 .tbtn{font-size:26px;font-weight:800;padding:12px 20px;border-radius:16px;border:2px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff}
 #lvTag{font-size:28px;font-weight:800;color:#cfd8ff}
 #golden{position:absolute;top:128px;left:0;right:0;text-align:center;font-size:36px;font-weight:900;color:#ffd166;text-shadow:0 0 20px rgba(255,209,102,.8);display:none;animation:glow 1s infinite alternate}
@@ -613,9 +614,9 @@ function renderScore(){
  if(G.present&&!G.teams){sb.innerHTML='';return;}
  if(G.teams){
   const max=Math.max(...G.teams.map(t=>t.score));
-  sb.innerHTML=G.teams.map((t,i)=>`<div class="pill ${max>0&&t.score===max?'lead':''}" id="pill${i}" style="border-color:${t.color}"><span>${t.emo}</span><span>${esc(t.name)}</span><span class="sc">${t.score}</span><span class="streak" id="stk${i}"></span></div>`).join('');
+  sb.innerHTML=G.teams.map((t,i)=>`<div class="pill ${max>0&&t.score===max?'lead':''}" id="pill${i}" style="border-color:${t.color}"><span>${t.emo}</span><span class="nm">${esc(t.name)}</span><span class="sc">${t.score}</span><span class="streak" id="stk${i}"></span></div>`).join('');
  }else{
-  sb.innerHTML=`<div class="pill" id="pill0" style="border-color:#ffd166"><span>⭐</span><span>맞힌 문제</span><span class="sc">${G.solo.correct}</span><span class="streak" id="stk0"></span></div>`;
+  sb.innerHTML=`<div class="pill" id="pill0" style="border-color:#ffd166"><span>⭐</span><span class="nm">맞힌 문제</span><span class="sc">${G.solo.correct}</span><span class="streak" id="stk0"></span></div>`;
  }
  if(G.streak>=3){const s=$('stk'+(G.teams?G.streakTeam:0));if(s){s.textContent='🔥 '+G.streak+'연속';s.style.display='block';}}
 }
@@ -799,9 +800,9 @@ function onTimeout(){
 }
 function popup(anchorId,txt){
  const a=$(anchorId);if(!a)return;
- const tb=$('topbar');
+ let x=0,y=0;for(let el=a;el&&el!==stage;el=el.offsetParent){x+=el.offsetLeft;y+=el.offsetTop;}
  const p=document.createElement('div');p.className='popup';p.textContent=txt;
- p.style.left=(tb.offsetLeft+a.offsetLeft+20)+'px';p.style.top=(tb.offsetTop+a.offsetTop+a.offsetHeight+6)+'px';
+ p.style.left=(x+a.offsetWidth-170)+'px';p.style.top=(y-4)+'px';
  stage.appendChild(p);setTimeout(()=>p.remove(),1300);
 }
 
