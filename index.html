@@ -59,6 +59,13 @@ button{font-family:inherit;cursor:pointer}
 .chip{font-size:30px;font-weight:800;padding:13px 26px;border-radius:18px;background:#243466;border:3px solid #34488a;color:#e8ecff;transition:transform .1s,background .15s}
 .chip:hover{transform:translateY(-3px)}
 .chip.sel{background:#ffd166;border-color:#ffe39a;color:#1a2244}
+#teamNames{display:flex;gap:12px;flex-wrap:wrap}
+.tn{display:flex;align-items:center;gap:6px;padding:6px 8px 6px 14px;border-radius:18px;background:#243466;border:3px solid #34488a}
+.tn span{font-size:30px}
+.tn input{width:150px;height:52px;font-size:28px;font-weight:800;border:none;border-radius:12px;padding:0 10px;background:#fdf7e6;color:#1b2347;outline:none;font-family:inherit;user-select:text;-webkit-user-select:text}
+.tn input:focus{box-shadow:0 0 0 4px rgba(255,209,102,.5)}
+#teamNameOpt{visibility:hidden}
+#teamNameOpt.on{visibility:visible}
 .startbtn{position:absolute;bottom:40px;left:50%;transform:translateX(-50%);font-size:58px;font-weight:900;padding:22px 120px;border-radius:32px;border:none;background:linear-gradient(#ff8a5b,#ef476f);color:#fff;box-shadow:0 10px 0 #a52a4a;transition:transform .1s}
 .startbtn:hover{transform:translateX(-50%) translateY(-3px)}
 .startbtn:active{transform:translateX(-50%) translateY(6px);box-shadow:0 4px 0 #a52a4a}
@@ -181,6 +188,7 @@ body.present #pctl{display:flex}
         <button class="chip" data-val="1">1문제</button><button class="chip" data-val="3">3문제</button><button class="chip" data-val="5">5문제</button><button class="chip" data-val="10">10문제</button></div></div>
       <div class="opt"><div class="lab">팀</div><div class="chips" data-key="teams">
         <button class="chip" data-val="0">개인전</button><button class="chip" data-val="2">2팀</button><button class="chip" data-val="3">3팀</button><button class="chip" data-val="4">4팀</button></div></div>
+      <div class="opt" id="teamNameOpt"><div class="lab">팀 이름 <small>눌러서 바꿀 수 있어요 (최대 6글자)</small></div><div id="teamNames"></div></div>
     </div>
     <button class="startbtn" id="startBtn">게임 시작!</button>
     <button class="tbtn" id="fsBtn" style="position:absolute;right:40px;top:30px">⛶ 전체화면</button>
@@ -506,6 +514,21 @@ function toggleFS(){if(!document.fullscreenElement){const r=document.documentEle
 function refreshChips(){document.querySelectorAll('.chips').forEach(g=>{const k=g.dataset.key;g.querySelectorAll('.chip').forEach(b=>b.classList.toggle('sel',b.dataset.val===S[k]));});}
 document.querySelectorAll('.chips').forEach(g=>g.addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;SFX.init();SFX.pop();S[g.dataset.key]=b.dataset.val;refreshChips();try{localStorage.setItem('sajaSettings',JSON.stringify(S));}catch(e){}}));
 refreshChips();
+// 팀 이름 (브라우저에 저장)
+let TNAMES=TEAMS.map(t=>t.name);
+try{const a=JSON.parse(localStorage.getItem('sajaTeamNames')||'null');if(Array.isArray(a))a.slice(0,4).forEach((n,i)=>{if(typeof n==='string'&&n.trim())TNAMES[i]=n.trim().slice(0,6);});}catch(e){}
+function renderTeamNames(){
+ const n=+S.teams;$('teamNameOpt').classList.toggle('on',n>=2);
+ $('teamNames').innerHTML=TEAMS.slice(0,Math.max(n,0)).map((t,i)=>`<label class="tn" style="border-color:${t.color}"><span>${t.emo}</span><input data-i="${i}" maxlength="6" autocomplete="off" spellcheck="false"></label>`).join('');
+ $('teamNames').querySelectorAll('input').forEach(inp=>{
+  const i=+inp.dataset.i;inp.value=TNAMES[i];inp.placeholder=TEAMS[i].name;
+  inp.addEventListener('input',()=>{TNAMES[i]=inp.value.trim().slice(0,6)||TEAMS[i].name;try{localStorage.setItem('sajaTeamNames',JSON.stringify(TNAMES));}catch(e){}});
+  inp.addEventListener('blur',()=>{if(!inp.value.trim())inp.value=TEAMS[i].name;});
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();inp.blur();}});
+ });
+}
+renderTeamNames();
+document.querySelector('.chips[data-key="teams"]').addEventListener('click',()=>setTimeout(renderTeamNames,0));
 // 로고: 두 줄 플립 카드
 const LOGO=['사자성어','이어말하기'];
 const logoCards=[];
@@ -539,12 +562,13 @@ $('toastClose').onclick=()=>$('toast').classList.remove('on');
 $('toastOpen').onclick=()=>{location.href=$('toastUrl').textContent;};
 
 /* =================== 게임 시작 =================== */
+const G_name=(i,t)=>(TNAMES[i]||'').trim()||t.name;
 function startGame(){
  SFX.start();
  const o=PRESENT||S;
  const nT=+o.teams;
  G={present:!!PRESENT,total:+o.qn,idx:0,time:+o.time,mode:o.mode,lv:o.lv,
-   teams:nT>=2?TEAMS.slice(0,nT).map(t=>({...t,score:0,words:[]})):null,
+   teams:nT>=2?TEAMS.slice(0,nT).map((t,i)=>({...t,name:G_name(i,t),score:0,words:[]})):null,
    solo:{correct:0},used:new Set(),streakTeam:-1,streak:0,q:null,slots:[]};
  show('game');
  $('lvTag').textContent=LVNAME[o.lv];
@@ -563,7 +587,7 @@ function renderScore(){
  if(G.present){sb.innerHTML='';return;}
  if(G.teams){
   const max=Math.max(...G.teams.map(t=>t.score));
-  sb.innerHTML=G.teams.map((t,i)=>`<div class="pill ${max>0&&t.score===max?'lead':''}" id="pill${i}" style="border-color:${t.color}"><span>${t.emo}</span><span>${t.name}</span><span class="sc">${t.score}</span><span class="streak" id="stk${i}"></span></div>`).join('');
+  sb.innerHTML=G.teams.map((t,i)=>`<div class="pill ${max>0&&t.score===max?'lead':''}" id="pill${i}" style="border-color:${t.color}"><span>${t.emo}</span><span>${esc(t.name)}</span><span class="sc">${t.score}</span><span class="streak" id="stk${i}"></span></div>`).join('');
  }else{
   sb.innerHTML=`<div class="pill" id="pill0" style="border-color:#ffd166"><span>⭐</span><span>맞힌 문제</span><span class="sc">${G.solo.correct}</span><span class="streak" id="stk0"></span></div>`;
  }
@@ -666,7 +690,7 @@ function buildBottom(){
   $('skipBtn').onclick=()=>{if(state==='answering')noAnswer();};
  }else{
   let h='<div class="speakArea">';
-  if(G.teams){h+=G.teams.map((t,i)=>`<button class="speakBtn" data-team="${i}" style="background:${t.color}" disabled>${t.emo} ${t.name} 정답<small>숫자 ${i+1}</small></button>`).join('');}
+  if(G.teams){h+=G.teams.map((t,i)=>`<button class="speakBtn" data-team="${i}" style="background:${t.color}" disabled>${t.emo} ${esc(t.name)} 정답<small>숫자 ${i+1}</small></button>`).join('');}
   else h+=`<button class="speakBtn" data-team="0" style="background:linear-gradient(#5be3a1,#06b37a)" disabled>⭕ 정답!<small>Space</small></button>`;
   h+=`<button class="speakBtn" id="noBtn" style="background:linear-gradient(#ff8a9e,#ef476f)" disabled>❌ 아무도 못 맞힘<small>X</small></button>`;
   h+=`<div class="speakHelp">손을 들고 말로 대답하면, 선생님이 버튼을 눌러 주세요</div></div>`;
@@ -757,7 +781,7 @@ function popup(anchorId,txt){
 
 /* ---------- 팀 선택 ---------- */
 function openPicker(){
- $('pickRow').innerHTML=G.teams.map((t,i)=>`<button class="teamBtn" data-t="${i}" style="background:${t.color}">${t.emo} ${t.name}<small>숫자 ${i+1}</small></button>`).join('');
+ $('pickRow').innerHTML=G.teams.map((t,i)=>`<button class="teamBtn" data-t="${i}" style="background:${t.color}">${t.emo} ${esc(t.name)}<small>숫자 ${i+1}</small></button>`).join('');
  $('pickRow').querySelectorAll('.teamBtn').forEach(b=>b.onclick=()=>pickTeam(+b.dataset.t));
  $('pickOv').classList.add('on');
 }
@@ -888,7 +912,7 @@ function showResult(){
   order.forEach(t=>{
    const r=rankOf(t),pos=t===sorted[0]?1:t===sorted[1]?2:3;
    const d=document.createElement('div');d.className='pod';
-   d.innerHTML=`<div class="emo">${t.emo}</div><div class="nm">${t.name}</div><div class="pts">${t.score}점</div><div class="blk" style="height:${hts[pos]}px;background:${cols[pos]};animation-delay:${(3-pos)*.25}s">${r}등</div><div class="wl">${t.words.slice(0,6).join(' · ')}</div>`;
+   d.innerHTML=`<div class="emo">${t.emo}</div><div class="nm">${esc(t.name)}</div><div class="pts">${t.score}점</div><div class="blk" style="height:${hts[pos]}px;background:${cols[pos]};animation-delay:${(3-pos)*.25}s">${r}등</div><div class="wl">${t.words.slice(0,6).join(' · ')}</div>`;
    pod.appendChild(d);
   });
   if(sorted[3])oth.textContent=`${rankOf(sorted[3])}등 ${sorted[3].emo} ${sorted[3].name} ${sorted[3].score}점`;
@@ -915,7 +939,7 @@ $('muteBtn').onclick=toggleMute;
 /* =================== 키보드 =================== */
 document.addEventListener('keydown',e=>{
  SFX.init();
- const inInput=e.target&&e.target.id==='answer';
+ const inInput=e.target&&e.target.tagName==='INPUT';
  if(inInput)return;
  const c=e.code;
  if($('menuOv').classList.contains('on')){if(c==='Escape')closeMenu();if(c==='Enter')$('menuYes').click();return;}
