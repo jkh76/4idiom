@@ -151,7 +151,7 @@ button{font-family:inherit;cursor:pointer}
 .toast .row{display:flex;gap:20px;justify-content:center;margin-top:20px}
 .presentHelp{font-size:60px;font-weight:900;color:#ffe39a;text-align:center;width:100%}
 .presentKeys{font-size:30px;color:#8f9bd0;font-weight:700;margin-top:26px;text-align:center;width:100%}
-body.present #scoreboard{visibility:hidden}
+body.present.solo #scoreboard{visibility:hidden}
 #pctl{position:absolute;right:12px;top:640px;display:none;flex-direction:column;gap:14px;z-index:30;opacity:.28;transition:opacity .2s}
 #pctl:hover{opacity:.95}
 body.present #pctl{display:flex}
@@ -506,7 +506,8 @@ let G=null;
 let PRESENT=null;
 (()=>{const q=new URLSearchParams(location.search);if(q.get('present')!=='1')return;
  const pick=(k,ok,d)=>{const v=q.get(k);return ok.includes(v)?v:d;};
- PRESENT={lv:pick('lv',['1','2','3','mix'],'1'),time:pick('time',['5','10','15','0'],'10'),qn:pick('qn',['1','3','5','10'],'5'),mode:'speak',teams:'0'};})();
+ PRESENT={lv:pick('lv',['1','2','3','mix'],'1'),time:pick('time',['5','10','15','0'],'10'),qn:pick('qn',['1','3','5','10'],'5'),mode:'speak',teams:pick('teams',['0','2','3','4'],'0')};
+ PRESENT.tn=(q.get('tn')||'').split('|');})();
 let state='setup',paused=false,spinToken=0,lastSubmit=0,pendingEnter=false;
 const $=id=>document.getElementById(id);
 const stage=$('stage');
@@ -539,13 +540,15 @@ $('startBtn').onclick=()=>{SFX.init();beginFromSetup();};
 /* ---------- 팀 이름 입력 ---------- */
 function beginFromSetup(){if(+S.teams>=2)openTeamNames();else startGame();}
 function openTeamNames(){
- const n=+S.teams;
+ const n=+(PRESENT||S).teams;
+ if(PRESENT&&!PRESENT.tnUsed){PRESENT.tnUsed=true;PRESENT.tn.forEach((v,i)=>{if(i<4&&cleanName(v))TEAM_NAMES[i]=cleanName(v);});}
  $('tnList').innerHTML=TEAMS.slice(0,n).map((t,i)=>`<div class="tnRow"><span class="emo">${t.emo}</span><input id="tn${i}" maxlength="8" autocomplete="off" spellcheck="false" placeholder="${t.name}" style="border-color:${t.color}"></div>`).join('');
  TEAMS.slice(0,n).forEach((t,i)=>{
   const inp=$('tn'+i);inp.value=cleanName(TEAM_NAMES[i]);
   inp.addEventListener('keydown',e=>{
    if(e.key==='Enter'){if(e.isComposing||e.keyCode===229)return;e.preventDefault();if(i<n-1)$('tn'+(i+1)).focus();else teamNamesDone();}
-   else if(e.key==='Escape'){e.preventDefault();closeTeamNames();}
+   else if(e.key==='Escape'){e.preventDefault();closeTeamNames();if(PRESENT)startGame();}
+   else if(e.key==='PageDown'){e.preventDefault();teamNamesDone();}
   });
  });
  $('teamOv').classList.add('on');
@@ -553,20 +556,20 @@ function openTeamNames(){
 }
 function closeTeamNames(){$('teamOv').classList.remove('on');}
 function teamNamesDone(){
- const n=+S.teams;
+ const n=+(PRESENT||S).teams;
  for(let i=0;i<n;i++)TEAM_NAMES[i]=cleanName($('tn'+i).value);
  try{localStorage.setItem('sajaTeamNames',JSON.stringify(TEAM_NAMES));}catch(e){}
  closeTeamNames();SFX.init();startGame();
 }
 $('tnStart').onclick=()=>teamNamesDone();
-$('tnCancel').onclick=()=>{SFX.pop();closeTeamNames();};
-$('tnReset').onclick=()=>{SFX.pop();for(let i=0;i<+S.teams;i++)$('tn'+i).value='';$('tn0').focus();};
+$('tnCancel').onclick=()=>{SFX.pop();closeTeamNames();if(PRESENT)startGame();};
+$('tnReset').onclick=()=>{SFX.pop();for(let i=0;i<+(PRESENT||S).teams;i++)$('tn'+i).value='';$('tn0').focus();};
 function baseURL(){
  // 깃허브/Vercel에 올린 뒤에는 지금 주소를 그대로 씀. 파일로 열었을 때만 아래 주소를 씀 (배포 주소가 정해지면 바꾸세요)
  if(/^https?:$/.test(location.protocol))return location.origin+location.pathname;
  return 'https://4idiom.vercel.app/';
 }
-function presentURL(){const p=new URLSearchParams({present:'1',lv:S.lv,time:S.time,qn:S.qn});return baseURL()+'?'+p.toString();}
+function presentURL(){const o={present:'1',lv:S.lv,time:S.time,qn:S.qn,teams:S.teams};const nT=+S.teams;if(nT>=2){const tn=[...Array(nT)].map((_,i)=>cleanName(TEAM_NAMES[i]));if(tn.some(v=>v))o.tn=tn.join('|');}const p=new URLSearchParams(o);return baseURL()+'?'+p.toString();}
 async function copyText(t){
  try{await navigator.clipboard.writeText(t);return true;}catch(e){}
  try{const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();const ok=document.execCommand('copy');a.remove();return ok;}catch(e){return false;}
@@ -576,7 +579,8 @@ $('presentBtn').onclick=async()=>{
  const url=presentURL();const ok=await copyText(url);
  const timeT=S.time==='0'?'시간 제한 없음':S.time+'초';
  $('toastT1').textContent=ok?'✅ 링크를 복사했어요!':'⚠️ 자동 복사가 안 됐어요. 아래 주소를 직접 복사해 주세요';
- $('toastT2').textContent=`${LVNAME[S.lv]} · ${S.qn}문제 · ${timeT} · 🗣️ 말하기 모드 · 점수 없음`;
+ const nT=+S.teams;const teamT=nT>=2?`👥 ${nT}팀 (${[...Array(nT)].map((_,i)=>TEAMS[i].emo+teamName(i)).join(', ')})`:'개인 · 점수 없음';
+ $('toastT2').textContent=`${LVNAME[S.lv]} · ${S.qn}문제 · ${timeT} · 🗣️ 말하기 모드 · ${teamT}`;
  $('toastUrl').textContent=url;
  $('toastT3').innerHTML='PPT에서 글자나 도형을 고르고 Ctrl+K(하이퍼링크)에 붙여 넣으세요.<br>클리커 ▶ 다음: 진행 · ◀ 이전: 되돌리기 · B 또는 . : 멈춤 · F5: 전체화면';
  $('toast').classList.add('on');
@@ -596,8 +600,8 @@ function startGame(){
  $('lvTag').textContent=LVNAME[o.lv];
  $('toast').classList.remove('on');
  if(G.present){
-  document.body.classList.add('present');
-  $('legend').textContent='▶ 다음(PageDown): 진행 · ◀ 이전(PageUp): 되돌리기 · B 또는 . : 멈춤 · F5: 전체화면';
+  document.body.classList.add('present');document.body.classList.toggle('solo',!G.teams);
+  $('legend').textContent=(G.teams?'숫자 1~'+nT+': 팀 정답 · X: 못 맞힘 · ':'')+'▶ 다음(PageDown): 진행 · ◀ 이전(PageUp): 되돌리기 · B 또는 . : 멈춤 · F5: 전체화면';
   renderScore();showReady();return;
  }
  $('legend').textContent=(G.mode==='type'?'Enter 제출 (뒤 두 글자 또는 네 글자)':(G.teams?'숫자 1~'+nT+' 팀 정답 · X 못 맞힘':'Space 정답 · X 못 맞힘'))+' · → 다음 문제 · P 멈춤 · M 소리 · F 전체화면 · Esc 메뉴';
@@ -606,7 +610,7 @@ function startGame(){
 }
 function renderScore(){
  const sb=$('scoreboard');
- if(G.present){sb.innerHTML='';return;}
+ if(G.present&&!G.teams){sb.innerHTML='';return;}
  if(G.teams){
   const max=Math.max(...G.teams.map(t=>t.score));
   sb.innerHTML=G.teams.map((t,i)=>`<div class="pill ${max>0&&t.score===max?'lead':''}" id="pill${i}" style="border-color:${t.color}"><span>${t.emo}</span><span>${esc(t.name)}</span><span class="sc">${t.score}</span><span class="streak" id="stk${i}"></span></div>`).join('');
@@ -673,7 +677,7 @@ async function nextQuestion(){
  const q=makeQuestion();
  if(!q){return showResult();}
  G.q=q;G.used.add(q.pre);
- q.golden=!G.present&&G.total>=5&&(G.idx+1)%5===0;
+ q.golden=(!G.present||!!G.teams)&&G.total>=5&&(G.idx+1)%5===0;
  state='spinning';
  stage.classList.remove('danger');
  $('progress').textContent=`${G.idx+1} / ${G.total}`;
@@ -699,7 +703,7 @@ function setStatus(t,cls){const s=$('status');s.textContent=t;s.className=cls||'
 /* ---------- 아래 영역 ---------- */
 function buildBottom(){
  const b=$('bottom');
- if(G.present){b.innerHTML='<div class="speakArea"><div class="presentHelp">🙋 손을 들고 말로 대답해요!</div><div class="presentKeys">▶ 다음: 정답 확인으로 · ◀ 이전: 시간 다시 재기</div></div>';return;}
+ if(G.present&&!G.teams){b.innerHTML='<div class="speakArea"><div class="presentHelp">🙋 손을 들고 말로 대답해요!</div><div class="presentKeys">▶ 다음: 정답 확인으로 · ◀ 이전: 시간 다시 재기</div></div>';return;}
  if(G.mode==='type'){
   b.innerHTML=`<div class="typeArea"><div class="typeRow"><input id="answer" autocomplete="off" spellcheck="false" placeholder="뒤 두 글자 (또는 네 글자 모두)" disabled><button class="bigbtn" id="submitBtn" disabled>확인</button></div><div id="feedback"></div><div class="subRow"><button class="ghost" id="skipBtn">⏭ 넘기기 (정답 공개)</button></div></div>`;
   const inp=$('answer');
@@ -715,7 +719,7 @@ function buildBottom(){
   if(G.teams){h+=G.teams.map((t,i)=>`<button class="speakBtn" data-team="${i}" style="background:${t.color}" disabled>${t.emo} ${esc(t.name)} 정답<small>숫자 ${i+1}</small></button>`).join('');}
   else h+=`<button class="speakBtn" data-team="0" style="background:linear-gradient(#5be3a1,#06b37a)" disabled>⭕ 정답!<small>Space</small></button>`;
   h+=`<button class="speakBtn" id="noBtn" style="background:linear-gradient(#ff8a9e,#ef476f)" disabled>❌ 아무도 못 맞힘<small>X</small></button>`;
-  h+=`<div class="speakHelp">손을 들고 말로 대답하면, 선생님이 버튼을 눌러 주세요</div></div>`;
+  h+=G.present?`<div class="speakHelp">맞힌 팀 버튼(숫자 1~${G.teams.length})을 누르면 점수가 올라가요 · ▶ 다음: 점수 없이 정답 확인</div></div>`:`<div class="speakHelp">손을 들고 말로 대답하면, 선생님이 버튼을 눌러 주세요</div></div>`;
   b.innerHTML=h;
   b.querySelectorAll('[data-team]').forEach(btn=>btn.onclick=()=>{if(state==='answering')handleCorrect(null,+btn.dataset.team);});
   $('noBtn').onclick=()=>{if(state==='answering')noAnswer();};
@@ -764,7 +768,7 @@ function handleCorrect(word,team){
  award(team===undefined?0:team);
 }
 function award(t){
- const q=G.q;
+ const q=G.q;q.scored=true;
  if(G.teams){
   let pts=10;if(q.golden)pts*=2;
   if(G.streakTeam===t)G.streak++;else{G.streakTeam=t;G.streak=1;}
@@ -856,6 +860,7 @@ function presentDone(){
 function presentBack(){
  if(state==='answering'){if(G.time>0){SFX.beep();startTimer(G.time);setStatus('⏱ 시간을 다시 재요!','');}}
  else if(state==='await'){
+  if(G.q&&G.q.scored){SFX.wrong();return;}
   SFX.beep();state='answering';$('nextBtn').style.display='none';
   buildBottom();setStatus('다시 생각해 봐요!','');if(G.time>0)startTimer(G.time);
  }
@@ -893,6 +898,11 @@ function presentKey(e){
  if(c==='KeyM'){toggleMute();return;}
  if(c==='KeyB'||c==='Period'||c==='KeyP'||k==='.'){presentPause();return;}
  if(paused){if(NEXT)setPause(false);return;}
+ if(G.teams&&state==='answering'){
+  const m=c.match(/^(?:Digit|Numpad)([1-4])$/);
+  if(m&&+m[1]<=G.teams.length){handleCorrect(null,+m[1]-1);return;}
+  if(c==='KeyX'){noAnswer();return;}
+ }
  if(NEXT){presentNext();return;}
  if(BACK)presentBack();
 }
@@ -924,7 +934,7 @@ function showResult(){
  state='end';stopTimer();stage.classList.remove('danger');show('result');
  SFX.fanfare();setTimeout(()=>confetti(260),300);
  const pod=$('podium'),solo=$('soloRes'),oth=$('others');pod.innerHTML='';solo.innerHTML='';oth.textContent='';
- if(G.present){solo.innerHTML=`<div class="big">🎉 ${G.total}문제 끝!</div><div style="font-size:52px;font-weight:800;margin-top:40px;color:#cfd8ff">모두 수고했어요!</div><div class="presentKeys" style="margin-top:50px">▶ 다음: 다시 하기</div>`;return;}
+ if(G.present&&!G.teams){solo.innerHTML=`<div class="big">🎉 ${G.total}문제 끝!</div><div style="font-size:52px;font-weight:800;margin-top:40px;color:#cfd8ff">모두 수고했어요!</div><div class="presentKeys" style="margin-top:50px">▶ 다음: 다시 하기</div>`;return;}
  if(G.teams){
   const sorted=G.teams.map((t,i)=>({...t,i})).sort((a,b)=>b.score-a.score);
   const rankOf=t=>1+sorted.filter(x=>x.score>t.score).length;
@@ -938,6 +948,7 @@ function showResult(){
    pod.appendChild(d);
   });
   if(sorted[3])oth.textContent=`${rankOf(sorted[3])}등 ${sorted[3].emo} ${sorted[3].name} ${sorted[3].score}점`;
+  if(G.present)oth.textContent+=(oth.textContent?'   ·   ':'')+'▶ 다음: 다시 하기';
  }else{
   const n=G.total,m=G.solo.correct,st=n?Math.round(m/n*3):0;
   solo.innerHTML=`<div class="big">${n}문제 중 <span style="color:#ffd166">${m}개</span> 정답!</div><div class="stars">${'⭐'.repeat(st)}${'☆'.repeat(3-st)}</div><div style="font-size:44px;font-weight:800;margin-top:30px;color:#cfd8ff">${st===3?'완벽해요! 사자성어 박사!':st===2?'아주 잘했어요!':st===1?'좋아요! 다음엔 더 많이!':'괜찮아요, 다시 도전!'}</div>`;
@@ -963,7 +974,7 @@ document.addEventListener('keydown',e=>{
  SFX.init();
  const inInput=e.target&&e.target.tagName==='INPUT';
  if(inInput)return;
- if($('teamOv').classList.contains('on'))return;
+ if($('teamOv').classList.contains('on')){if(e.key==='PageDown'){e.preventDefault();teamNamesDone();}return;}
  const c=e.code;
  if($('menuOv').classList.contains('on')){if(c==='Escape')closeMenu();if(c==='Enter')$('menuYes').click();return;}
  if(PRESENT&&G&&G.present){presentKey(e);return;}
@@ -1005,7 +1016,7 @@ function drawConf(){
 }
 
 /* 시작 */
-if(PRESENT)startGame();else enterSetup();
+if(PRESENT){if(+PRESENT.teams>=2){show('game');openTeamNames();}else startGame();}else enterSetup();
 </script>
 </body>
 </html>
