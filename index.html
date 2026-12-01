@@ -188,6 +188,13 @@ body.present #pctl{display:flex}
 .tnRow input{flex:1;min-width:0;width:100%;height:96px;font-size:48px;font-weight:900;text-align:center;border-radius:24px;border:5px solid #34488a;background:#fdf7e6;color:#1b2347;outline:none;font-family:inherit;user-select:text;-webkit-user-select:text}
 .tnRow input:focus{box-shadow:0 0 0 6px rgba(255,209,102,.35)}
 .tnHelp{font-size:26px;color:#8f9bd0;font-weight:700;margin:-14px 0 28px}
+#reviewList{max-height:640px;overflow-y:auto;display:flex;flex-direction:column;gap:16px;text-align:left;padding-right:10px}
+.rvItem{display:flex;align-items:center;gap:30px;padding:18px 28px;border-radius:22px;background:rgba(255,255,255,.07);border:2px solid rgba(255,209,102,.35)}
+.rvItem .w{flex:none;width:330px;text-align:center}
+.rvItem .w b{display:block;font-size:52px;font-weight:900;color:#ffd166;letter-spacing:4px}
+.rvItem .w span{display:block;font-size:34px;font-weight:700;color:#fff;font-family:'Noto Serif CJK KR','Noto Serif KR','Batang','바탕','AppleMyungjo',serif}
+.rvItem .m{flex:1;font-size:34px;font-weight:800;line-height:1.4;word-break:keep-all}
+.rvItem .m small{display:block;font-size:24px;color:#cfd8ff;font-weight:700;margin-top:6px}
 .resBtns{position:absolute;bottom:60px;left:0;right:0;display:flex;gap:30px;justify-content:center}
 </style>
 </head>
@@ -244,6 +251,7 @@ body.present #pctl{display:flex}
     <div id="soloRes"></div>
     <div id="others"></div>
     <div class="resBtns">
+      <button class="bigbtn" id="reviewBtn" style="height:110px;background:linear-gradient(#ffd166,#f4a300);color:#1a2244;box-shadow:0 8px 0 #b07d10;display:none">📖 못 맞힌 문제 보기</button>
       <button class="bigbtn" id="againBtn" style="height:110px">🔁 다시 하기</button>
       <button class="bigbtn" id="homeBtn" style="height:110px;background:linear-gradient(#8f9bd0,#5c6aa8);box-shadow:0 8px 0 #3b4680">⚙️ 처음 화면</button>
     </div>
@@ -259,6 +267,11 @@ body.present #pctl{display:flex}
       <button class="ghost" id="tnReset">기본 이름으로</button>
       <button class="ghost" id="tnCancel">취소</button>
     </div>
+  </div></div>
+  <div class="overlay" id="reviewOv"><div class="panel" style="width:1500px">
+    <h2>📖 못 맞힌 사자성어 다시 보기</h2>
+    <div id="reviewList"></div>
+    <div class="row" style="margin-top:28px"><button class="bigbtn" id="reviewClose" style="height:100px">닫기</button></div>
   </div></div>
   <div class="overlay" id="pickOv"><div class="panel"><h2>어느 팀이 맞혔나요?</h2><div class="row" id="pickRow"></div></div></div>
   <div class="overlay" id="pauseOv"><div class="panel"><h2>⏸ 잠깐 멈춤</h2><div class="row"><button class="bigbtn" id="resumeBtn" style="height:110px">▶ 계속하기</button></div></div></div>
@@ -502,14 +515,18 @@ function bounceCard(card){card.classList.remove('done');void card.offsetWidth;ca
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function spinCard(card,target,total,token){
  const t0=performance.now();let idx=Math.floor(Math.random()*CHARS.length);
+ let t0p=0;
  while(token===spinToken){
-  const p=Math.min(1,(performance.now()-t0)/total);
+  // 멈춤 중에는 회전도 멈춰요
+  if(paused){const ps=performance.now();await waitUnpaused(token);t0p+=performance.now()-ps;if(token!==spinToken)return;}
+  const p=Math.min(1,(performance.now()-t0-t0p)/total);
   if(p>=1)break;
   idx=(idx+1+Math.floor(Math.random()*7))%CHARS.length;
   const d=48+420*p*p*p;
   SFX.tick();
   await flipTo(card,CHARS[idx],d);
  }
+ await waitUnpaused(token);
  if(token!==spinToken)return;
  await flipTo(card,target,560);
  if(token!==spinToken)return;
@@ -558,7 +575,7 @@ const LOGO=['사자성어','이어말하기'];
 const logoCards=[];
 LOGO.forEach((txt,r)=>{const row=document.createElement('div');row.className='logoRow';[...txt].forEach(ch=>{const f=makeFlip('mini'+(r===0?' gold':''));f._ch=ch;row.appendChild(f);logoCards.push(f);});$('logo').appendChild(row);});
 async function animLogo(){const tk=++spinToken;logoCards.forEach(c=>setFlip(c,''));await Promise.all(logoCards.map((c,i)=>spinCard(c,c._ch,700+i*200,tk)));}
-function enterSetup(){if(PRESENT){PRESENT=null;document.body.classList.remove('present');try{history.replaceState(null,'',location.pathname);}catch(e){}}state='setup';stopTimer();show('setup');stage.classList.remove('danger');animLogo();}
+function enterSetup(){if(PRESENT){PRESENT=null;document.body.classList.remove('present');try{history.replaceState(null,'',location.pathname);}catch(e){}}state='setup';stopTimer();closeReview();show('setup');stage.classList.remove('danger');animLogo();}
 $('logo').addEventListener('click',()=>{SFX.init();animLogo();});
 $('fsBtn').onclick=()=>toggleFS();
 $('startBtn').onclick=()=>{SFX.init();beginFromSetup();};
@@ -620,17 +637,20 @@ function startGame(){
  const nT=+o.teams;
  G={present:!!PRESENT,total:+o.qn,idx:0,time:+o.time,mode:o.mode,lv:o.lv,
    teams:nT>=2?TEAMS.slice(0,nT).map((t,i)=>({...t,name:teamName(i),score:0,words:[]})):null,
-   solo:{correct:0},used:new Set(),streakTeam:-1,streak:0,q:null,slots:[]};
+   solo:{correct:0},missed:[],used:new Set(),streakTeam:-1,streak:0,q:null,slots:[]};
  show('game');
  $('game').classList.toggle('teams',!!G.teams);$('teamBar').classList.remove('live');
  $('lvTag').textContent=LVNAME[o.lv];
- $('toast').classList.remove('on');
+ $('toast').classList.remove('on');closeReview();
  if(G.present){
   document.body.classList.add('present');document.body.classList.toggle('solo',!G.teams);
   $('legend').textContent=(G.teams?'숫자 1~'+nT+': 팀 정답 · X: 못 맞힘 · ':'')+'▶ 다음(PageDown): 진행 · ◀ 이전(PageUp): 되돌리기 · B 또는 . : 멈춤 · F5: 전체화면';
   renderScore();showReady();return;
  }
- $('legend').textContent=(G.mode==='type'?'Enter 제출 (뒤 두 글자 또는 네 글자)':(G.teams?'숫자 1~'+nT+' 팀 정답 · X 못 맞힘':'Space 정답 · X 못 맞힘'))+' · → 다음 문제 · P 멈춤 · M 소리 · F 전체화면 · Esc 메뉴';
+ // 타자 모드는 답을 쓰는 동안 글자 키가 입력칸으로 가므로 멈춤·소리는 오른쪽 위 버튼으로 안내해요
+ $('legend').textContent=G.mode==='type'
+  ?'Enter 제출 (뒤 두 글자 또는 네 글자) · Esc 메뉴 · 멈춤 ⏸ · 소리 🔊 는 오른쪽 위 버튼 · 정답 공개 뒤 → 다음 문제'
+  :(G.teams?'숫자 1~'+nT+' 팀 정답 · X 못 맞힘':'Space 정답 · X 못 맞힘')+' · → 다음 문제 · P 멈춤 · M 소리 · F 전체화면 · Esc 메뉴';
  renderScore();
  nextQuestion();
 }
@@ -694,18 +714,28 @@ function makeQuestion(){
  const okLv=e=>G.lv==='mix'||e.lv===G.lv;
  let pool=IDIOMS.filter(e=>okLv(e)&&!G.used.has(e.w.slice(0,2)));
  if(!pool.length)return null;
- const main=pool[Math.floor(Math.random()*pool.length)];
+ // 최근에 나온 문제는 되도록 피해요 (모두 최근에 나왔으면 가장 오래전에 나온 것부터)
+ const ri=e=>RECENT.indexOf(e.w.slice(0,2));
+ let cand=pool.filter(e=>ri(e)<0);
+ if(!cand.length)cand=pool.slice().sort((a,b)=>ri(a)-ri(b)).slice(0,Math.max(1,Math.ceil(pool.length/3)));
+ const main=cand[Math.floor(Math.random()*cand.length)];
  const pre=main.w.slice(0,2);
  return {pre,main,group:BYPRE.get(pre),answer:null};
 }
+// 최근에 나온 문제 (브라우저에 저장, 오래된 것 → 최근 것 순서)
+let RECENT=[];
+try{const r=JSON.parse(localStorage.getItem('sajaRecent')||'null');if(Array.isArray(r))RECENT=r.filter(p=>typeof p==='string');}catch(e){}
+function markRecent(pre){RECENT=RECENT.filter(p=>p!==pre);RECENT.push(pre);if(RECENT.length>120)RECENT=RECENT.slice(-120);try{localStorage.setItem('sajaRecent',JSON.stringify(RECENT));}catch(e){}}
+async function waitUnpaused(tk){while(paused&&tk===spinToken)await wait(100);}
 
 /* =================== 문제 진행 =================== */
 async function nextQuestion(){
  if(G.idx>=G.total){return showResult();}
  const q=makeQuestion();
  if(!q){return showResult();}
- G.q=q;G.used.add(q.pre);
- q.golden=(!G.present||!!G.teams)&&G.total>=5&&(G.idx+1)%5===0;
+ G.q=q;G.used.add(q.pre);markRecent(q.pre);
+ // 황금 문제(점수 2배)는 점수가 있는 팀전에서만
+ q.golden=!!G.teams&&G.total>=5&&(G.idx+1)%5===0;
  state='spinning';
  stage.classList.remove('danger');
  $('progress').textContent=`${G.idx+1} / ${G.total}`;
@@ -720,6 +750,7 @@ async function nextQuestion(){
  await Promise.all([spinCard(G.slots[0].card,q.pre[0],1500,tk),spinCard(G.slots[1].card,q.pre[1],2500,tk)]);
  if(tk!==spinToken||state!=='spinning')return;
  await wait(250);
+ await waitUnpaused(tk);
  if(tk!==spinToken||state!=='spinning')return;
  state='answering';
  setStatus(q.golden?'✨ 황금 문제! 뒤에 올 두 글자는?':'뒤에 올 두 글자는?','');
@@ -736,6 +767,7 @@ function buildBottom(){
   b.innerHTML=`<div class="typeArea"><div class="typeRow"><input id="answer" autocomplete="off" spellcheck="false" placeholder="뒤 두 글자 (또는 네 글자 모두)" disabled><button class="bigbtn" id="submitBtn" disabled>확인</button></div><div id="feedback"></div><div class="subRow"><button class="ghost" id="skipBtn">⏭ 넘기기 (정답 공개)</button></div></div>`;
   const inp=$('answer');
   inp.addEventListener('keydown',e=>{
+   if(paused){e.preventDefault();return;}
    if(e.key==='Enter'){if(e.isComposing||e.keyCode===229){pendingEnter=true;return;}e.preventDefault();submitAnswer();}
    else if(e.key==='Escape'){e.preventDefault();openMenu();}
   });
@@ -766,7 +798,7 @@ $('teamBar').addEventListener('click',e=>{const b=e.target.closest('.tbBtn');if(
 
 /* ---------- 타자 모드 제출 ---------- */
 function submitAnswer(){
- if(state!=='answering')return;
+ if(state!=='answering'||paused)return;
  const now=performance.now();if(now-lastSubmit<200)return;lastSubmit=now;
  const inp=$('answer');const w=inp.value.replace(/\s/g,'');
  if(!w)return;
@@ -789,6 +821,7 @@ function handleCorrect(word,team){
  stopTimer();stage.classList.remove('danger');
  state='resolved';enableAnswer(false);
  const q=G.q;q.answer=word||q.main.w;
+ G.missed=G.missed.filter(e=>e!==q.main); // 되돌리기 뒤에 맞히면 못 맞힌 목록에서 빼요
  fillBlanks(q.answer.slice(2));
  SFX.correct();confetti(q.golden?220:140);
  G.slots.forEach(s=>{s.card.classList.remove('win');void s.card.offsetWidth;s.card.classList.add('win');});
@@ -814,14 +847,15 @@ function award(t){
  state='resolved';
  setTimeout(readyReveal,900);
 }
+function addMissed(){if(G&&G.q&&!G.missed.includes(G.q.main))G.missed.push(G.q.main);}
 function noAnswer(){
- stopTimer();stage.classList.remove('danger');state='resolved';enableAnswer(false);
+ stopTimer();stage.classList.remove('danger');state='resolved';enableAnswer(false);addMissed();
  G.streak=0;G.streakTeam=-1;renderScore();
  SFX.timeover();setStatus('정답을 공개할게요!','bad');setTimeout(readyReveal,600);
 }
 function onTimeout(){
  if(state!=='answering')return;
- state='resolved';enableAnswer(false);stage.classList.remove('danger');
+ state='resolved';enableAnswer(false);stage.classList.remove('danger');addMissed();
  G.streak=0;G.streakTeam=-1;renderScore();
  SFX.timeover();setStatus('⏰ 땡! 시간 끝!','bad');
  stage.animate([{filter:'brightness(1.6)'},{filter:'brightness(1)'}],{duration:400});
@@ -964,6 +998,8 @@ function showResult(){
  state='end';stopTimer();stage.classList.remove('danger');show('result');
  SFX.fanfare();setTimeout(()=>confetti(260),300);
  const pod=$('podium'),solo=$('soloRes'),oth=$('others');pod.innerHTML='';solo.innerHTML='';oth.textContent='';
+ $('reviewBtn').style.display=G.missed.length?'':'none';
+ $('reviewBtn').textContent=`📖 못 맞힌 문제 보기 (${G.missed.length})`;
  if(G.present&&!G.teams){solo.innerHTML=`<div class="big">🎉 ${G.total}문제 끝!</div><div style="font-size:52px;font-weight:800;margin-top:40px;color:#cfd8ff">모두 수고했어요!</div><div class="presentKeys" style="margin-top:50px">▶ 다음: 다시 하기</div>`;return;}
  if(G.teams){
   const sorted=G.teams.map((t,i)=>({...t,i})).sort((a,b)=>b.score-a.score);
@@ -984,14 +1020,26 @@ function showResult(){
   solo.innerHTML=`<div class="big">${n}문제 중 <span style="color:#ffd166">${m}개</span> 정답!</div><div class="stars">${'⭐'.repeat(st)}${'☆'.repeat(3-st)}</div><div style="font-size:44px;font-weight:800;margin-top:30px;color:#cfd8ff">${st===3?'완벽해요! 사자성어 박사!':st===2?'아주 잘했어요!':st===1?'좋아요! 다음엔 더 많이!':'괜찮아요, 다시 도전!'}</div>`;
  }
 }
+/* ---------- 못 맞힌 문제 다시 보기 ---------- */
+function openReview(){
+ if(!G||!G.missed.length)return;
+ SFX.pop();
+ $('reviewList').innerHTML=G.missed.map(e=>`<div class="rvItem"><div class="w"><b>${esc(e.w)}</b><span>${esc(e.hz.join(''))}</span></div><div class="m">${esc(e.mean)}<small>${e.hun.map(esc).join(' · ')}</small></div></div>`).join('');
+ $('reviewList').scrollTop=0;
+ $('reviewOv').classList.add('on');
+}
+function closeReview(){$('reviewOv').classList.remove('on');}
+$('reviewBtn').onclick=openReview;
+$('reviewClose').onclick=()=>{SFX.pop();closeReview();};
 $('againBtn').onclick=()=>{SFX.init();startGame();};
 $('homeBtn').onclick=()=>enterSetup();
 
 /* =================== 멈춤 · 메뉴 · 소리 =================== */
-function setPause(on){if(state==='setup'||state==='end')return;paused=on;$('pauseOv').classList.toggle('on',on);if(!on&&G.mode==='type'&&!G.present&&state==='answering')$('answer').focus();}
+function blurAnswer(){const a=$('answer');if(a){a.blur();pendingEnter=false;}}
+function setPause(on){if(state==='setup'||state==='end')return;paused=on;if(on)blurAnswer();$('pauseOv').classList.toggle('on',on);if(!on&&G.mode==='type'&&!G.present&&state==='answering')$('answer').focus();}
 $('pauseBtn').onclick=()=>setPause(true);
 $('resumeBtn').onclick=()=>setPause(false);
-function openMenu(){if(state==='setup')return;paused=true;$('menuOv').classList.add('on');}
+function openMenu(){if(state==='setup')return;paused=true;blurAnswer();$('menuOv').classList.add('on');}
 function closeMenu(){$('menuOv').classList.remove('on');paused=false;if(G&&G.mode==='type'&&!G.present&&state==='answering')$('answer').focus();}
 $('menuBtn').onclick=openMenu;
 $('menuNo').onclick=closeMenu;
@@ -1006,6 +1054,8 @@ document.addEventListener('keydown',e=>{
  if(inInput)return;
  if($('teamOv').classList.contains('on')){if(e.key==='PageDown'){e.preventDefault();teamNamesDone();}return;}
  const c=e.code;
+ if($('reviewOv').classList.contains('on')){if(c==='Escape'||c==='Enter'||c==='Space'||c==='KeyR'){e.preventDefault();closeReview();}return;}
+ if(state==='end'&&c==='KeyR'){openReview();return;}
  if($('menuOv').classList.contains('on')){if(c==='Escape')closeMenu();if(c==='Enter')$('menuYes').click();return;}
  if(PRESENT&&G&&G.present){presentKey(e);return;}
  if(state==='setup'&&c==='Escape'&&$('toast').classList.contains('on')){$('toast').classList.remove('on');return;}
